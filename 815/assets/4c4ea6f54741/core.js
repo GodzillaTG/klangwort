@@ -29,11 +29,12 @@ export function validatePack(pack) {
     if (!item.title || !item.summary || !Array.isArray(item.points)) errors.push(`知识卡 ${item.id} 不完整`);
     if (item.diagramId && !diagramIds.has(item.diagramId)) errors.push(`知识卡 ${item.id} 引用未知图表`);
   }
-  const allowed = new Set(["choice", "multi", "notation", "self"]);
+  const allowed = new Set(["choice", "multi", "notation", "self", "fill"]);
   for (const item of pack.questions || []) {
     if (!allowed.has(item.type)) errors.push(`题目 ${item.id} 类型不支持`);
     if (!item.topic || !item.prompt || !item.source) errors.push(`题目 ${item.id} 信息不完整`);
     if (["choice", "multi"].includes(item.type) && !Array.isArray(item.options)) errors.push(`题目 ${item.id} 缺少选项`);
+    if (item.type === "fill" && (typeof item.answer !== "string" || !Array.isArray(item.acceptedAnswers) || !item.acceptedAnswers.length || !item.acceptedAnswers.every(value => typeof value === "string" && value.trim()))) errors.push(`题目 ${item.id} 缺少填空答案规则`);
     if (item.type === "notation" && (!Array.isArray(item.slots) || !Array.isArray(item.answer))) errors.push(`题目 ${item.id} 缺少谱面规则`);
     for (const id of item.assetIds || []) if (!assetIds.has(id)) errors.push(`题目 ${item.id} 引用未知资源 ${id}`);
   }
@@ -49,6 +50,11 @@ export async function verifyPackDigest(pack) {
 }
 
 export function gradeQuestion(question, answer) {
+  if (question.type === "fill") {
+    const normalize=value=>String(value ?? "").normalize("NFKC").trim().toLowerCase().replace(/\s+/g," ").replace(/\.$/,"");
+    const actual=normalize(answer);
+    return !!actual && question.acceptedAnswers.some(value=>normalize(value)===actual);
+  }
   if (question.type === "choice") return String(answer) === String(question.answer);
   if (question.type === "multi") {
     const actual = [...(answer || [])].sort().join("|");

@@ -87,6 +87,7 @@ function notationInput(question) {
 function questionInput(question) {
   if (question.type === "choice") return `<div class="option-list">${question.options.map((option, i) => `<button class="option ${state.selected === i ? "selected" : ""}" data-choice="${i}"><span class="option-key">${String.fromCharCode(65+i)}</span><span>${e(option)}</span></button>`).join("")}</div>`;
   if (question.type === "multi") return `<div class="option-list">${question.options.map((option, i) => `<label class="option"><input type="checkbox" data-multi="${i}" ${Array.isArray(state.selected) && state.selected.includes(i) ? "checked" : ""}><span>${e(option)}</span></label>`).join("")}</div>`;
+  if (question.type === "fill") return `<label class="fill-label" for="fillAnswer">填写术语或教材缩写</label><input class="fill-answer" id="fillAnswer" type="text" value="${e(state.selected || "")}" autocomplete="off" autocapitalize="none" spellcheck="false" ${state.revealed ? "readonly" : ""}>`;
   if (question.type === "notation") return notationInput(question);
   const assets = (question.assetIds || []).map(id => byId(state.pack.assets, id)).filter(Boolean);
   return `<div class="notice">请在纸上完成，再打开答案进行自评。扫描页仅用于你的个人学习。</div>${assets.length ? `<div class="scan-grid" style="margin-top:16px">${assets.map(asset => `<figure><img src="${asset.data}" alt="${e(asset.alt)}" data-zoom><figcaption>${e(asset.label)}</figcaption></figure>`).join("")}</div>` : ""}`;
@@ -114,7 +115,7 @@ function renderQuestion() {
   const lesson = byId(state.pack.lessons, question.lessonId);
   const answer = state.progress.answers[question.id];
   const timed = state.mode === "timed" ? `<span id="timer">30:00</span>` : "";
-  const kind = question.type === "choice" ? "单选题 · 请选择一个答案" : question.type === "multi" ? "多选题 · 可选择多个答案" : "";
+  const kind = question.type === "choice" ? "单选题 · 请选择一个答案" : question.type === "multi" ? "多选题 · 可选择多个答案" : question.type === "fill" ? "填空题 · 填写术语或明确缩写" : "";
   return `${header(state.mode === "timed" ? "TIMED PRACTICE" : "ACTIVE RECALL", state.mode === "diagnostic" ? "诊断练习" : state.mode === "mistakes" ? "错题重练" : state.mode === "timed" ? "教材综合训练" : "混合练习", `<button class="button ghost" data-action="exit-round">退出本轮</button>`)}
     <section class="card question-shell"><div class="question-top"><span>第 ${state.current + 1} / ${state.round.length} 题 · ${e(question.topic)}</span>${timed}</div><div class="progress-bar"><span style="width:${(state.current + 1) / state.round.length * 100}%"></span></div>
     ${kind ? `<div class="question-type">${kind}</div>` : ""}<div class="question-prompt">${e(question.prompt)}</div>${questionInput(question)}
@@ -125,8 +126,9 @@ function renderQuestion() {
 function submitAnswer(self = false) {
   const question = state.round[state.current];
   let response = state.selected;
+  if (question.type === "fill") response = document.querySelector("#fillAnswer").value.trim();
   if (question.type === "notation") response = getNotationAnswer(question);
-  if (!self && (response == null || (Array.isArray(response) && !response.length))) return showToast("请先作答");
+  if (!self && (response == null || response === "" || (Array.isArray(response) && !response.length))) return showToast("请先作答");
   const correct = self ? null : gradeQuestion(question, response);
   state.progress.answers[question.id] = { questionId: question.id, correct, answeredAt: Date.now(), response };
   if (correct === false && !state.progress.mistakes.includes(question.id)) state.progress.mistakes.push(question.id);
@@ -233,6 +235,7 @@ function bind() {
   document.querySelectorAll("[data-lesson]").forEach(el => el.addEventListener("click", () => { state.lessonId=el.dataset.lesson; navigate("atlas"); }));
   document.querySelectorAll("[data-zoom]").forEach(el => el.addEventListener("click", () => zoomImage(el)));
   document.querySelectorAll("[data-scans]").forEach(el => el.addEventListener("click", () => showScans(el.dataset.scans)));
+  document.querySelector("#fillAnswer")?.addEventListener("input", event => { state.selected = event.target.value; });
   document.querySelector("#packFile")?.addEventListener("change", importPack);
   document.querySelector("#progressFile")?.addEventListener("change", importProgress);
   document.querySelector("[data-self]")?.addEventListener("click", () => submitAnswer(true));
