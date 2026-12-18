@@ -1,5 +1,6 @@
 import { validatePack, verifyPackDigest, gradeQuestion, selectQuestions, progressSummary } from "./core.js";
 import { getContent, saveContent, getProgress, saveProgress } from "./db.js";
+import { withMusicTerms } from "./music-terms.js";
 import { withGeneratedQuestions } from "./question-bank.js";
 
 const navItems = [
@@ -53,7 +54,7 @@ function practiceHome() {
   if (state.round.length) return renderQuestion();
   const summary = progressSummary(state.progress, state.pack.questions.length);
   const topics = [...new Set(state.pack.questions.map(q => q.topic))];
-  return `${header("PRACTICE", "今天从哪里开始？", `<div class="status-line"><span class="status-dot ${state.pack.private ? "ready" : ""}"></span>${state.pack.private ? "私人内容已离线" : "示例内容"}</div>`)}
+  return `${header("PRACTICE", "今天从哪里开始？", `<div class="status-line"><span class="status-dot ${state.pack.private ? "ready" : ""}"></span>${state.pack.private ? "私人内容已离线" : "内置离线题库"}</div>`)}
     <section class="card hero"><p class="eyebrow">推荐</p><h2>先做一轮诊断</h2><p class="muted">每个知识域抽取一道题，答完直接进入解析与同类变式。题目不会在本轮重复。</p><div class="hero-actions"><button class="button" data-start="diagnostic">开始诊断</button><button class="button secondary" data-start="mixed">全章节混合练习</button><button class="button ghost" data-start="timed">30 分钟教材综合训练</button></div></section>
     <section class="grid three" style="margin-top:18px"><article class="card stat"><span>已答题</span><strong>${summary.answered}</strong><small class="muted">累计作答记录</small></article><article class="card stat"><span>正确率</span><strong>${summary.accuracy}%</strong><small class="muted">自动判题与自评合计</small></article><article class="card stat"><span>错题</span><strong>${state.progress.mistakes.length}</strong><small class="muted">等待针对复习</small></article></section>
     <section class="card" style="margin-top:18px"><h2>按知识点练习</h2><div class="chip-row">${topics.map(topic => `<button class="chip" data-topic="${e(topic)}">${e(topic)}</button>`).join("")}</div></section>
@@ -278,14 +279,14 @@ async function installPack(next, byteSize = 0) {
   }
   await Promise.all((next.assets || []).slice(0,12).map(asset => preloadImage(asset.data)));
   await saveContent(next);
-  state.pack = withGeneratedQuestions(next); state.round = []; state.lessonId = null;
+  state.pack = withMusicTerms(withGeneratedQuestions(next)); state.round = []; state.lessonId = null;
 }
 
 async function loadSample() {
   try {
     const pack = await fetch("./sample.815pack").then(r => r.json());
     const errors = validatePack(pack); if (errors.length) throw new Error(errors.join("；"));
-    await saveContent(pack); state.pack=pack; state.round=[]; showToast("公开示例已载入"); navigate("practice");
+    await saveContent(pack); state.pack=withMusicTerms(pack); state.round=[]; showToast("公开示例已载入"); navigate("practice");
   } catch (error) { showToast(`示例载入失败：${error.message}`); }
 }
 
@@ -319,7 +320,7 @@ async function checkOffline() {
   if (!cacheName) return showToast("离线外壳尚未缓存完成");
   const cache=await caches.open(cacheName);
   const urls=(await cache.keys()).map(request=>new URL(request.url).pathname);
-  const required=["/index.html","/styles.css","/app.js","/core.js","/db.js","/question-bank.js"];
+  const required=["/index.html","/styles.css","/app.js","/core.js","/db.js","/question-bank.js","/music-terms.js"];
   const missing=required.filter(file=>!urls.some(url=>url.endsWith(file)));
   showToast(missing.length ? `离线外壳缺少 ${missing.length} 项资源` : `${registration.active ? "离线外壳已就绪" : "服务尚未激活"}${state.pack?.private ? "，私人内容已保存" : "，尚未导入私人内容"}`);
 }
@@ -333,7 +334,7 @@ window.addEventListener("hashchange",()=>{state.route=location.hash.slice(1)||"p
 window.addEventListener("error",event=>console.error("APP_ERROR",event.error||event.message));
 
 async function init() {
-  try { state.pack=withGeneratedQuestions(await getContent())||null; state.progress=await getProgress()||state.progress; } catch(error){ console.error(error); }
+  try { state.pack=withMusicTerms(withGeneratedQuestions(await getContent())); state.progress=await getProgress()||state.progress; } catch(error){ console.error(error); }
   if (new URL(location.href).searchParams.get("privatePack") === "local") {
     try {
       const response = await fetch("./private.815pack");
