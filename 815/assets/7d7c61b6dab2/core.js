@@ -99,3 +99,10 @@ export function progressSummary(progress, totalQuestions = 0) {
     coverage: totalQuestions ? Math.round(new Set(answers.map(item => item.questionId)).size / totalQuestions * 100) : 0
   };
 }
+
+export function advancePracticeRound(round, current, correct) {
+  const question=round[current];
+  const pending=round.slice(current+1);
+  if (correct===false && question && !pending.some(item=>item.id===question.id)) round=[...round,question];
+  return {round,current:current+1};
+}

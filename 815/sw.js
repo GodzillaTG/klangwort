@@ -1,5 +1,5 @@
-const CACHE = "shangyin-815-shell-f074cbd412a8";
-const MODULE_ROOT = "./assets/f074cbd412a8";
+const CACHE = "shangyin-815-shell-7d7c61b6dab2";
+const MODULE_ROOT = "./assets/7d7c61b6dab2";
 const SHELL = ["./", "./index.html", "./styles.css", `${MODULE_ROOT}/app.js`, `${MODULE_ROOT}/core.js`, `${MODULE_ROOT}/db.js`, `${MODULE_ROOT}/question-bank.js`, `${MODULE_ROOT}/music-terms.js`, "./manifest.webmanifest", "./icon.svg", "./icon-180.png", "./icon-192.png", "./icon-512.png", "./sample.815pack"];
 
 self.addEventListener("install", event => {

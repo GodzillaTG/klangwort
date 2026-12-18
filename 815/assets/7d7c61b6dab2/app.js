@@ -1,4 +1,4 @@
-import { validatePack, verifyPackDigest, gradeQuestion, selectQuestions, progressSummary } from "./core.js";
+import { validatePack, verifyPackDigest, gradeQuestion, selectQuestions, progressSummary, advancePracticeRound } from "./core.js";
 import { getContent, saveContent, getProgress, saveProgress } from "./db.js";
 import { withMusicTerms } from "./music-terms.js";
 import { withGeneratedQuestions } from "./question-bank.js";
@@ -55,7 +55,7 @@ function practiceHome() {
   const summary = progressSummary(state.progress, state.pack.questions.length);
   const topics = [...new Set(state.pack.questions.map(q => q.topic))];
   return `${header("PRACTICE", "今天从哪里开始？", `<div class="status-line"><span class="status-dot ${state.pack.private ? "ready" : ""}"></span>${state.pack.private ? "私人内容已离线" : "内置离线题库"}</div>`)}
-    <section class="card hero"><p class="eyebrow">推荐</p><h2>先做一轮诊断</h2><p class="muted">每个知识域抽取一道题，答完直接进入解析与同类变式。题目不会在本轮重复。</p><div class="hero-actions"><button class="button" data-start="diagnostic">开始诊断</button><button class="button secondary" data-start="mixed">全章节混合练习</button><button class="button ghost" data-start="timed">30 分钟教材综合训练</button></div></section>
+    <section class="card hero"><p class="eyebrow">推荐</p><h2>先做一轮诊断</h2><p class="muted">每个知识域抽取一道题，答完直接进入解析与同类变式。新题不重复；错题排到队尾，直到答对。</p><div class="hero-actions"><button class="button" data-start="diagnostic">开始诊断</button><button class="button secondary" data-start="mixed">全章节混合练习</button><button class="button ghost" data-start="timed">30 分钟教材综合训练</button></div></section>
     <section class="grid three" style="margin-top:18px"><article class="card stat"><span>已答题</span><strong>${summary.answered}</strong><small class="muted">累计作答记录</small></article><article class="card stat"><span>正确率</span><strong>${summary.accuracy}%</strong><small class="muted">自动判题与自评合计</small></article><article class="card stat"><span>错题</span><strong>${state.progress.mistakes.length}</strong><small class="muted">等待针对复习</small></article></section>
     <section class="card" style="margin-top:18px"><h2>按知识点练习</h2><div class="chip-row">${topics.map(topic => `<button class="chip" data-topic="${e(topic)}">${e(topic)}</button>`).join("")}</div></section>
     <section class="notice" style="margin-top:18px">综合训练是基于教材范围组织的练习，不宣称还原 815 真卷。2027 招生文件发布后应重新核对科目要求。</section>`;
@@ -119,12 +119,14 @@ function renderQuestion() {
   const kind = question.type === "choice" ? "单选题 · 请选择一个答案" : question.type === "multi" ? "多选题 · 可选择多个答案" : question.type === "fill" ? "填空题 · 填写术语或明确缩写" : "";
   return `${header(state.mode === "timed" ? "TIMED PRACTICE" : "ACTIVE RECALL", state.mode === "diagnostic" ? "诊断练习" : state.mode === "mistakes" ? "错题重练" : state.mode === "timed" ? "教材综合训练" : "混合练习", `<button class="button ghost" data-action="exit-round">退出本轮</button>`)}
     <section class="card question-shell"><div class="question-top"><span>第 ${state.current + 1} / ${state.round.length} 题 · ${e(question.topic)}</span>${timed}</div><div class="progress-bar"><span style="width:${(state.current + 1) / state.round.length * 100}%"></span></div>
+    <p class="muted">错题巩固：答错自动排到本轮最后，直到答对。</p>
     ${kind ? `<div class="question-type">${kind}</div>` : ""}<div class="question-prompt">${e(question.prompt)}</div>${questionInput(question)}
     ${state.revealed ? `<div class="answer-panel ${answer?.correct === true ? "correct" : answer?.correct === false ? "wrong" : ""}"><h3>${answer?.correct === true ? "回答正确" : answer?.correct === false ? "这里需要再练" : "对照答案自评"}</h3><p><b>答案：</b>${e(answerText(question))}</p><ol class="steps">${(question.steps || []).map(step => `<li>${e(step)}</li>`).join("")}</ol>${question.trap ? `<p><b>易错点：</b>${e(question.trap)}</p>` : ""}${lesson ? `<button class="button secondary" data-lesson="${lesson.id}">打开对应图解</button>` : ""}<p class="source">${e(question.source)} · ${e(question.answerStatus || "原创整理答案")}</p></div>` : ""}
     <div class="actions">${!state.revealed ? (question.type === "self" ? `<button class="button" data-self="true">完成，查看答案</button>` : `<button class="button" data-action="submit-answer">提交答案</button>`) : (question.type === "self" && answer?.correct == null ? `<button class="button" data-self-grade="true">掌握</button><button class="button secondary" data-self-grade="false">需要再练</button>` : `<button class="button" data-action="next-question">下一题</button>`)}</div></section>`;
 }
 
 function submitAnswer(self = false) {
+  if (state.revealed) return;
   const question = state.round[state.current];
   let response = state.selected;
   if (question.type === "fill") response = document.querySelector("#fillAnswer").value.trim();
@@ -149,20 +151,26 @@ function selfGrade(correct) {
 }
 
 function nextQuestion() {
-  state.current += 1; state.selected = null; state.revealed = false;
-  if (state.progress.currentRound) state.progress.currentRound.current = state.current;
+  if (!state.revealed) return;
+  const question=state.round[state.current];
+  const next=advancePracticeRound(state.round,state.current,state.progress.answers[question.id]?.correct);
+  state.round=next.round; state.current=next.current; state.selected = null; state.revealed = false;
+  if (state.progress.currentRound) {
+    state.progress.currentRound.ids=state.round.map(q=>q.id);
+    state.progress.currentRound.current=state.current;
+  }
   saveProgress(state.progress);
   render();
 }
 
 function roundComplete() {
-  const answered = state.round.map(q => state.progress.answers[q.id]).filter(Boolean);
+  const answered = [...new Set(state.round.map(q=>q.id))].map(id=>state.progress.answers[id]).filter(Boolean);
   const score = answered.filter(a => a.correct).length;
   state.progress.sessions.unshift({ at: Date.now(), mode: state.mode, total: answered.length, correct: score });
   state.progress.currentRound = null;
   saveProgress(state.progress);
   const html = `${header("ROUND COMPLETE", "本轮完成")}
-    <section class="card hero"><p class="eyebrow">结果</p><h2>${score} / ${answered.length} 题掌握</h2><p class="muted">错题已经自动进入错题本。建议先看解析，再做同知识点变式。</p><div class="hero-actions"><button class="button" data-action="finish-round">返回练习</button><button class="button secondary" data-action="go-mistakes">查看错题</button></div></section>`;
+    <section class="card hero"><p class="eyebrow">结果</p><h2>${score} / ${answered.length} 题掌握</h2><p class="muted">本轮题目已全部完成巩固。可返回练习开始下一轮。</p><div class="hero-actions"><button class="button" data-action="finish-round">返回练习</button><button class="button secondary" data-action="go-mistakes">查看错题</button></div></section>`;
   state.round = [];
   return html;
 }
@@ -340,6 +348,13 @@ async function init() {
       const response = await fetch("./private.815pack");
       if (response.ok) await installPack(await response.json(), Number(response.headers.get("content-length")) || 0);
     } catch (error) { console.error("LOCAL_PACK_TEST", error); }
+  }
+  const saved=state.progress.currentRound;
+  if (saved?.ids?.length) {
+    state.round=saved.ids.map(id=>byId(state.pack.questions,id)).filter(Boolean);
+    state.current=Math.min(saved.ids.slice(0,saved.current).filter(id=>byId(state.pack.questions,id)).length,state.round.length);
+    state.mode=saved.mode; state.topic=saved.topic;
+    if (saved.mode==="timed") state.timer=saved.startedAt+30*60*1000;
   }
   render();
 }
