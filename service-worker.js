@@ -239,6 +239,7 @@ self.addEventListener('fetch', event => {
     ? url.pathname.slice(scopePath.length)
     : url.pathname;
   if (scopedPath === '/tonmeister' || scopedPath.startsWith('/tonmeister/')) return;
+  if (scopedPath === '/815' || scopedPath.startsWith('/815/')) return;
   if (scopedPath === '/studio' || scopedPath.startsWith('/studio/')) return;
   if (scopedPath === '/kaoyan-politics-study-app' || scopedPath.startsWith('/kaoyan-politics-study-app/')) return;
 
